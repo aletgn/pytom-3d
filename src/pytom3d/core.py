@@ -1,6 +1,7 @@
 from typing import List, Tuple, Dict
 import numpy as np
 from numpy import cos, sin
+from matplotlib.path import Path
 from scipy.interpolate import bisplrep, bisplev
 from pytom3d.util import update
 from pytom3d.scan import Scan
@@ -120,6 +121,32 @@ class Topography:
         if std_noise is not None:
             self.P[:, 2] += np.random.normal(loc=0,
                                              scale=std_noise, size=self.P.shape[0])
+        self.cardinality()
+        self.edges()
+        self.centroid()
+
+    def mask_points(self, vertices: List[List]) -> None:
+        """
+        Retain only the points whose (x, y) coordinates lie inside a polygon.
+
+        The polygon is defined by an ordered sequence of vertices in the
+        two-dimensional plane. The z-coordinate, if present, is ignored when
+        evaluating point inclusion.
+
+        Parameters
+        ----------
+        vertices : list of list
+            Ordered polygon vertices as ``[[x0, y0], [x1, y1], ...]``. The
+            polygon is implicitly closed, so the first vertex does not need to
+            be repeated at the end.
+        Returns
+                -------
+                None
+        """
+        polygon = Path(vertices)
+        mask = polygon.contains_points(self.P[:, [0, 1]])
+        self.P = self.P[mask]
+
         self.cardinality()
         self.edges()
         self.centroid()
