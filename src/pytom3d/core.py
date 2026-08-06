@@ -493,6 +493,65 @@ class Topography:
                     ("exterior", out)]
 
     @update
+    def cut_box(self,
+                xmin: float = -np.inf, xmax: float = np.inf,
+                ymin: float = -np.inf, ymax: float = np.inf,
+                zmin: float = -np.inf, zmax: float = np.inf,
+                out: bool = False) -> None:
+        """
+        Cut data points using an axis-aligned bounding box.
+
+        Parameters
+        ----------
+        xmin, xmax : float, optional
+            Lower and upper x bounds.
+        ymin, ymax : float, optional
+            Lower and upper y bounds.
+        zmin, zmax : float, optional
+            Lower and upper z bounds.
+        out : bool, optional
+            If False (default), keep points inside the box.
+            If True, keep points outside the box.
+
+        Returns
+        -------
+        list[tuple]
+            Information about the cut event.
+
+        Raises
+        ------
+        ValueError
+            If the resulting cloud has no points.
+        """
+        inside = (
+            (self.P[:, 0] >= xmin) & (self.P[:, 0] <= xmax) &
+            (self.P[:, 1] >= ymin) & (self.P[:, 1] <= ymax) &
+            (self.P[:, 2] >= zmin) & (self.P[:, 2] <= zmax)
+        )
+
+        if out:
+            mask = ~inside
+        else:
+            mask = inside
+
+        self.P = self.P[mask]
+        self.N = self.P.shape[0]
+
+        if self.N == 0:
+            raise ValueError("The cloud has no points.")
+
+        return [
+            (len(self.history_), self.cut_box.__name__),
+            ("xmin", xmin),
+            ("xmax", xmax),
+            ("ymin", ymin),
+            ("ymax", ymax),
+            ("zmin", zmin),
+            ("zmax", zmax),
+            ("exterior", out),
+        ]
+
+    @update
     def svd(self) -> List[Tuple]:
         """
         Perform Singular Value Decomposition (SVD) on the data points.
