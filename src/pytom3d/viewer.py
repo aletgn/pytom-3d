@@ -297,7 +297,11 @@ class Viewer:
 
         plt.gca().xaxis.set_major_formatter(ticker.StrMethodFormatter("{x:.0f}"))
         plt.gca().yaxis.set_major_formatter(ticker.StrMethodFormatter("{x:.0f}"))
-        plt.gca().zaxis.set_major_formatter(ticker.StrMethodFormatter("{x:.2f}"))
+        plt.gca().zaxis.set_major_formatter(ticker.StrMethodFormatter("{x:.3f}"))
+        # ax.zaxis.set_label_position('upper')
+        # ax.zaxis.set_ticks_position('upper')
+        # ax.view_init(elev=None, azim=45)
+
 
         ax.xaxis._axinfo['grid'].update(color = 'grey', linestyle = ':', linewidth = 0.5)
         ax.yaxis._axinfo['grid'].update(color = 'grey', linestyle = ':', linewidth = 0.5)

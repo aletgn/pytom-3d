@@ -564,6 +564,7 @@ def printer(func: callable):
     @functools.wraps(func) # <- preserve function signature
     def saver(self, *args, **kwargs):
         fig, title = func(self, *args, **kwargs)
+        plt.tight_layout()
         if self.save == True:
             fig.savefig(self.folder + title + "." + self.fmt,
                         format = self.fmt,
