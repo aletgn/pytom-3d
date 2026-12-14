@@ -2,6 +2,8 @@ from typing import List, Tuple, Dict
 import numpy as np
 from numpy import cos, sin
 from matplotlib.path import Path
+from matplotlib import pyplot as plt
+from shapely import MultiPoint, concave_hull
 from scipy.interpolate import bisplrep, bisplev
 from pytom3d.util import update
 from pytom3d.scan import Scan
@@ -37,6 +39,7 @@ class Topography:
         self.S = None
         self.Vt = None
 
+        self.hull = None
         self.regressor = None
 
     def read(self, file_path: str, reader: callable, **reader_args):
@@ -352,6 +355,29 @@ class Topography:
         self.P += v
         return [(len(self.history_), self.translate.__name__), ("vector", v)]
 
+
+    @update
+    def to_centroid(self, axis=(0, 1, 2)) -> np.ndarray:
+        """
+        Translate the point cloud to its centroid along selected axes.
+
+        Parameters
+        ----------
+        axis : int or tuple of int, optional
+            Axes along which to centre the point cloud.
+
+        Returns
+        -------
+        np.ndarray
+            Applied translation vector.
+        """
+        axis = np.atleast_1d(axis)
+        v = np.zeros(3)
+        v[axis] = -self.G[axis]
+        self.translate(v)
+        return [(len(self.history_), self.to_centroid.__name__), ("axis", axis)]
+
+
     @update
     def rotate(self, t_deg: np.ndarray = np.array([0., 0., 0.]), rot_mat: np.ndarray = None) -> List[Tuple]:
         """
@@ -597,6 +623,101 @@ class Topography:
         None
         """
         self.rotate_about_centre(-self.G, rot_mat=self.Vt)
+
+
+    def concave_hull(self, ratio: float = 0.1, preview: bool = False) -> np.ndarray:
+        """
+        Compute the concave hull of the topography projected onto the xy-plane.
+
+        Parameters
+        ----------
+        ratio : float, optional
+            Hull ratio between 0 and 1, by default 0.1.
+        preview : bool, optional
+            Display the point cloud and hull boundary, by default False.
+
+        Returns
+        -------
+        np.ndarray
+            Ordered hull vertices with shape (n, 2).
+        """
+        hull = concave_hull(MultiPoint(self.P[:, :2]), ratio=ratio)
+
+        if hull.geom_type != "Polygon" or hull.is_empty:
+            raise ValueError("The point cloud does not define a valid polygon.")
+
+        self.hull = np.asarray(hull.exterior.coords)
+
+        if preview:
+            import matplotlib.pyplot as plt
+            fig, ax = plt.subplots()
+            ax.scatter(*self.P[:, :2].T, s=2, c="grey")
+            ax.plot(*self.hull.T, c="red", lw=1.5)
+            ax.set(xlabel="x", ylabel="y", title=f"Concave hull — ratio = {ratio:g}", aspect="equal")
+            plt.show()
+
+        return self.hull
+
+    @update
+    def detect_outliers(self, k: int = 12, threshold: float = 4., tol: float = 1e-8,
+                        preview: bool = False, remove: bool = False) -> np.ndarray:
+        """
+        Detect outliers using the local median absolute deviation.
+
+        Parameters
+        ----------
+        k : int, optional
+            Number of nearest spatial neighbours.
+        threshold : float, optional
+            Threshold for outlier detection.
+        tol : float, optional
+            Minimum local scale, in height units.
+        preview : bool, optional
+            Display detected outliers.
+
+        Returns
+        -------
+        np.ndarray
+            Boolean mask identifying outliers.
+        """
+        from scipy.spatial import cKDTree
+
+        xy, z = self.P[:, :2], self.P[:, 2]
+
+        if not 1 <= k < len(z):
+            raise ValueError("Invalid number of neighbours.")
+        if not np.isfinite(self.P).all():
+            raise ValueError("The point cloud contains invalid values.")
+        if not np.isfinite(threshold) or not np.isfinite(tol) or threshold <= 0 or tol <= 0:
+            raise ValueError("Threshold and tolerance must be finite and positive.")
+
+        tree = cKDTree(xy)
+        _, indices = tree.query(xy, k=k+1)
+        indices = np.array([row[row != i][:k] for i, row in enumerate(indices)])
+
+        neighbours = z[indices]
+        median = np.median(neighbours, axis=1)
+        mad = np.median(np.abs(neighbours - median[:, None]), axis=1)
+        scale = np.maximum(1.4826 * mad, tol)
+        outliers = np.abs(z - median) > threshold * scale
+
+        if preview:
+            import matplotlib.pyplot as plt
+            fig, ax = plt.subplots()
+            ax.scatter(*xy[~outliers].T, s=3, c="grey", label="Retained")
+            ax.scatter(*xy[outliers].T, s=10, c="red", label="Outliers")
+            ax.set(xlabel="x", ylabel="y", aspect="equal")
+            ax.set_title(f"Outliers: {outliers.sum()} ({100*outliers.mean():.2f}%)")
+            ax.legend()
+            plt.show()
+
+        if remove and outliers.any():
+            if outliers.all():
+                raise ValueError("All points have been classified as outliers.")
+            self.filter_points(~outliers)
+
+        return [(len(self.history_), self.detect_outliers.__name__, ("k", k), ("threshold", threshold), ("tol", tol))]
+
 
     def history(self):
         """
