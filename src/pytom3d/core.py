@@ -5,6 +5,8 @@ from matplotlib.path import Path
 from matplotlib import pyplot as plt
 from shapely import MultiPoint, concave_hull
 from scipy.interpolate import bisplrep, bisplev
+import json
+import h5py
 from pytom3d.util import update
 from pytom3d.scan import Scan
 
@@ -761,6 +763,34 @@ class Topography:
         """
         np.savetxt(path_to_file + filename + extension, self.P, delimiter=delimiter)
 
+    def export_h5(self, filename: str, dataset: str, overwrite: bool = False, data: np.ndarray = None) -> None:
+        """
+        Export point cloud coordinates or a custom array to an HDF5 dataset.
+
+        Parameters
+        ----------
+        filename : str
+            Path to the HDF5 file.
+        dataset : str
+            Internal HDF5 dataset path.
+        overwrite : bool, optional
+            Allow replacement of an existing dataset.
+        data : np.ndarray, optional
+            Array to export. If None, the point cloud coordinates
+            stored in self.P are exported.
+
+        Raises
+        ------
+        ValueError
+            If the dataset already exists and overwrite is False.
+        """
+        with h5py.File(filename, "a") as f:
+            if dataset in f:
+                if not overwrite:
+                    raise ValueError(f"Dataset {dataset} already exists.")
+                del f[dataset]
+            f.create_dataset(dataset, data=self.P if data is None else data)
+            
     def fit(self, regressor, **args: Dict) -> None:
         """
         Fit a regressor to the data.
@@ -826,6 +856,50 @@ class Topography:
             return self.regressor.predict(X, return_std=True)
         except:
             return np.array([bisplev(k[0], k[1], self.regressor) for k in X])
+
+    def pipeline(self, file_path: str) -> None:
+        """
+        Execute a sequence of point-cloud processing operations.
+
+        Parameters
+        ----------
+        file_path : str
+            Path to the JSON processing history.
+        """
+        with open(file_path, "r") as f:
+            history = json.load(f)
+
+        for event in history:
+            name = event["method"]
+            method = getattr(self, name, None)
+
+            if name.startswith("_") or not callable(method):
+                raise ValueError(f"Invalid processing method: {name}")
+
+            method(**event.get("kwargs", {}))
+
+    def suggest_gpr_parameters(self, sigma: float = 0.002, eps: float = 1e-8, decimals: int = 6) -> None:
+        """
+        Suggest initial Gaussian process regression hyperparameters.
+
+        Parameters
+        ----------
+        sigma : float, optional
+            Initial noise standard deviation.
+        eps : float, optional
+            Lower limit for the signal variance.
+        decimals : int, optional
+            Decimal precision for identifying unique grid coordinates.
+        """
+        C = max(eps, np.var(self.P[:, 2]) - sigma**2)
+        dx = np.median(np.diff(np.unique(np.round(self.P[:, 0], decimals))))
+        dy = np.median(np.diff(np.unique(np.round(self.P[:, 1], decimals))))
+        print(self.name)
+        print(f"Spacing: dx = {dx:.6f}, dy = {dy:.6f}")
+        print(f'"constant_value": {C:.6e},')
+        print(f'"length_scale": [{3 * dx:.6f}, {3 * dy:.6f}],')
+        print(f'"noise_level": {sigma**2:.6e},')
+        print()
 
     def __len__(self):
         return self.P.shape[0]

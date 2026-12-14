@@ -8,7 +8,7 @@ import re
 from typing import Tuple, List, Any
 from matplotlib import pyplot as plt
 from scipy.stats import binned_statistic_2d
-
+import h5py
 from pytom3d.stats import running_mean, running_std
 
 
@@ -227,6 +227,35 @@ def load(path: str = "./"):
         return pickle.load(file)
 
 
+def read_h5(filename: str, dataset: str) -> np.ndarray:
+    """
+    Read an HDF5 dataset.
+
+    Parameters
+    ----------
+    filename : str
+        Path to the HDF5 file.
+    dataset : str
+        Internal HDF5 dataset path.
+
+    Returns
+    -------
+    np.ndarray
+        Dataset contents.
+    """
+    with h5py.File(filename, "r") as f:
+        return f[dataset][:]
+
+
+def save_gpr_h5(filename, group, cloud):
+    gpr = cloud.regressor
+    cloud.export_h5(filename, f"{group}/constant_value", overwrite=True, data=gpr.kernel_.k1.k1.constant_value)
+    cloud.export_h5(filename, f"{group}/length_scale", overwrite=True, data=gpr.kernel_.k1.k2.length_scale)
+    cloud.export_h5(filename, f"{group}/noise_level", overwrite=True, data=gpr.kernel_.k2.noise_level)
+    cloud.export_h5(filename, f"{group}/X_train", overwrite=True, data=gpr.X_train_)
+    cloud.export_h5(filename, f"{group}/y_train", overwrite=True, data=gpr.y_train_)
+
+
 def list_files(folder: str = "./", extension: str = ".gpr") -> List[str]:
     """
     List files in a folder.
@@ -439,8 +468,8 @@ def update(method: callable):
 
         # update edges, centroid, and cardinality
         self.edges()
-        self.centroid()
         self.cardinality()
+        self.centroid()
 
         # structure data for history
         event = {}
