@@ -26,7 +26,7 @@ setup(
     python_requires=">=3.6",
     install_requires=["numpy", "scipy", "matplotlib", 
                       "pandas", "odfpy", "openpyxl",
-                      "scikit-learn"],
+                      "scikit-learn", "h5py", "json"],
     extras_require={"test" : ["notebook"],
                     "dev" : ["pytest", "twine", "setuptools", "build"]}
 )
